@@ -1,10 +1,7 @@
-from bakery import assert_equal
 from drafter import *
-from dataclasses import dataclass, field
 from drafter.llm import *
-from meta import *
+from dataclasses import dataclass, field
 
-# Configure website
 set_website_title("TaskAI - Smart Study Scheduler")
 set_website_style("none")  # Use custom styling
 set_site_information(
@@ -25,7 +22,7 @@ add_website_header("""
 <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js'></script>
 """)
 
-# Modern Custom CSS Styling - Dark/Orange Theme (Claude-inspired)
+# Custom dark/orange theme
 add_website_css("""
     @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
     
@@ -383,7 +380,6 @@ add_website_css("""
     }
 """)
 
-# Data structures
 @dataclass
 class Course:
     name: str
@@ -430,7 +426,6 @@ class State:
         "day_sunday": ""
     })
     
-# Helper function to parse CSV
 def parse_course_csv(csv_content: str) -> tuple[list[Course], list[str]]:
     """Parse CSV content and return list of courses and errors.
     Supports two formats:
@@ -446,13 +441,10 @@ def parse_course_csv(csv_content: str) -> tuple[list[Course], list[str]]:
     if not lines:
         return courses, ["Empty CSV file"]
     
-    # Detect format based on header
     header = lines[0].lower()
     
-    # Check if it's WebReg/Calendar format
     if 'start date' in header or 'start time' in header or 'end time' in header:
         # WebReg/Calendar format: Subject, Start Date, Start Time, End Date, End Time, All Day Event, Location
-        # We need to group events by course name and determine the days/times
         
         course_data = {}  # {course_name: {'dates': [...], 'start_time': str, 'end_time': str}}
         
@@ -475,12 +467,10 @@ def parse_course_csv(csv_content: str) -> tuple[list[Course], list[str]]:
                 errors.append(f"Row {idx}: Missing required fields.")
                 continue
             
-            # Parse the date to get day of week
             try:
                 event_date = datetime.strptime(start_date_str, '%m/%d/%Y')
                 day_of_week = event_date.weekday()  # 0=Monday, 6=Sunday
                 
-                # Map day number to abbreviation
                 day_abbrevs = {0: 'M', 1: 'Tu', 2: 'W', 3: 'Th', 4: 'F', 5: 'Sa', 6: 'Su'}
                 day_abbrev = day_abbrevs[day_of_week]
                 
@@ -488,7 +478,6 @@ def parse_course_csv(csv_content: str) -> tuple[list[Course], list[str]]:
                 errors.append(f"Row {idx}: Invalid date format '{start_date_str}'.")
                 continue
             
-            # Store course data
             if course_name not in course_data:
                 course_data[course_name] = {
                     'days': set(),
@@ -504,14 +493,11 @@ def parse_course_csv(csv_content: str) -> tuple[list[Course], list[str]]:
             if event_date > course_data[course_name]['last_date']:
                 course_data[course_name]['last_date'] = event_date
         
-        # Convert course_data to Course objects
         for course_name, data in course_data.items():
-            # Sort days in proper order
             day_order = {'M': 0, 'Tu': 1, 'W': 2, 'Th': 3, 'F': 4, 'Sa': 5, 'Su': 6}
             sorted_days = sorted(data['days'], key=lambda d: day_order.get(d, 7))
             days_str = ''.join(sorted_days)
             
-            # Create time range string
             time_str = f"{data['start_time']} - {data['end_time']}"
             
             # Estimate credits based on meeting frequency (rough estimate)
@@ -529,13 +515,7 @@ def parse_course_csv(csv_content: str) -> tuple[list[Course], list[str]]:
                 days=days_str,
                 time=time_str
             ))
-        
-        # Return the first and last dates for semester bounds
-        if course_data:
-            all_first = min(d['first_date'] for d in course_data.values())
-            all_last = max(d['last_date'] for d in course_data.values())
-            # Store in a special way - we'll handle this in the route
-            
+
     else:
         # Simple format: Course Name, Credits, Days, Time
         start_idx = 1 if lines and ('course' in header or 'name' in header) else 0
@@ -547,19 +527,16 @@ def parse_course_csv(csv_content: str) -> tuple[list[Course], list[str]]:
                     name, credits, days, time = parts[0], parts[1], parts[2], parts[3]
                     valid = True
                     
-                    # Validate required fields
                     if not name or not days or not time:
                         errors.append(f"Row {idx}: Missing required fields (name, days, or time).")
                         valid = False
                     
-                    # Validate credits
                     try:
                         int_credits = int(credits) if credits.isdigit() else 3
                     except:
                         errors.append(f"Row {idx}: Invalid credits value '{credits}' (must be a number).")
                         valid = False
                     
-                    # Validate time format
                     if valid and '-' not in time:
                         errors.append(f"Row {idx}: Invalid time format '{time}' (expected format: 'HH:MM AM/PM - HH:MM AM/PM').")
                         valid = False
@@ -575,7 +552,6 @@ def parse_course_csv(csv_content: str) -> tuple[list[Course], list[str]]:
                     errors.append(f"Row {idx}: Not enough columns (expected at least 4: Name, Credits, Days, Time).")
     
     return courses, errors
-
 
 def get_semester_dates_from_csv(csv_content: str) -> tuple[str, str]:
     """Extract semester start and end dates from WebReg CSV format."""
@@ -608,7 +584,6 @@ def get_semester_dates_from_csv(csv_content: str) -> tuple[str, str]:
     
     return "", ""
 
-# Routes
 @route
 def index(state: State) -> Page:
     """Welcome page"""
@@ -709,7 +684,6 @@ def parse_csv(state: State, csv_file: str) -> Page:
     try:
         state.courses, errors = parse_course_csv(csv_file)
         
-        # Try to extract semester dates from WebReg format
         start_date, end_date = get_semester_dates_from_csv(csv_file)
         if start_date and end_date:
             state.semester_start = start_date
@@ -722,7 +696,6 @@ def parse_csv(state: State, csv_file: str) -> Page:
         if len(state.courses) > 5:
             print(f"  ... and {len(state.courses) - 5} more")
         
-        # If there were errors, show them
         if errors:
             error_list = BulletedList(errors)
             return Page(state, [
@@ -766,7 +739,6 @@ def manual_course_entry(state: State) -> Page:
             Header("Add Course Manually", 2),
             LineBreak(),
             
-            # Semester Dates Section
             Div(
                 Header("📅 Semester Dates", 3),
                 "When does your semester start?",
@@ -784,7 +756,6 @@ def manual_course_entry(state: State) -> Page:
             HorizontalRule(),
             LineBreak(),
             
-            # Course Entry Section
             Header("➕ Add a Course", 3),
             LineBreak(),
             "Course Name:",
@@ -799,7 +770,7 @@ def manual_course_entry(state: State) -> Page:
             LineBreak(),
             "Days of the Week:",
             LineBreak(),
-            # Build day selector with proper checkbox handling and visual feedback
+            # Day-of-week picker: hidden checkboxes styled as clickable tiles
             """<div style='display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0;'>
                 <label style='cursor: pointer;' onclick="toggleDay(this);">
                     <input type='checkbox' name='day_monday' value='M' style='display: none;'>
@@ -884,13 +855,11 @@ def add_course(state: State, course_name: str, credits: str, time: str,
                day_thursday: str = "", day_friday: str = "", day_saturday: str = "", 
                day_sunday: str = "") -> Page:
     """Add a course to the list and update semester dates"""
-    # Update semester dates if provided
     if semester_start:
         state.semester_start = semester_start
     if semester_end:
         state.semester_end = semester_end
     
-    # Save temp fields for persistence
     state.temp_course_name = course_name
     state.temp_credits = credits
     state.temp_time = time
@@ -904,7 +873,6 @@ def add_course(state: State, course_name: str, credits: str, time: str,
         "day_sunday": day_sunday
     }
     
-    # Combine selected days into a string
     days_list = []
     if day_monday: days_list.append("M")
     if day_tuesday: days_list.append("Tu")
@@ -915,7 +883,6 @@ def add_course(state: State, course_name: str, credits: str, time: str,
     if day_sunday: days_list.append("Su")
     days = "".join(days_list)
     
-    # Add course if all fields are filled
     if course_name and days and time:
         state.courses.append(Course(
             name=course_name,
@@ -923,7 +890,6 @@ def add_course(state: State, course_name: str, credits: str, time: str,
             days=days,
             time=time
         ))
-        # Clear temp fields after successful add
         state.temp_course_name = ""
         state.temp_credits = "3"
         state.temp_time = ""
@@ -939,7 +905,6 @@ def add_course(state: State, course_name: str, credits: str, time: str,
     return show_courses(state)
 
 @route
-@route
 def show_courses(state: State) -> Page:
     """Display all courses and option to continue"""
     from datetime import datetime, timedelta
@@ -947,7 +912,6 @@ def show_courses(state: State) -> Page:
     
     course_list = [f"{c.name} ({c.credits} credits) - {c.days} at {c.time}" for c in state.courses]
     
-    # Helper functions for calendar preview
     def parse_days(days_str):
         day_map = {'M': 0, 'Tu': 1, 'W': 2, 'Th': 3, 'F': 4, 'Sa': 5, 'Su': 6}
         days = []
@@ -965,7 +929,6 @@ def show_courses(state: State) -> Page:
     
     def parse_time_range(time_str):
         try:
-            # Split by ' - ' first (with spaces), then try just '-'
             if ' - ' in time_str:
                 parts = time_str.split(' - ')
             elif '-' in time_str:
@@ -979,7 +942,6 @@ def show_courses(state: State) -> Page:
             start_str = parts[0].strip()
             end_str = parts[1].strip()
             
-            # Parse start time - try multiple formats
             start_time = None
             for fmt in ['%I:%M %p', '%I:%M%p', '%H:%M', '%I:%M']:
                 try:
@@ -989,9 +951,9 @@ def show_courses(state: State) -> Page:
                     continue
             
             if start_time is None:
+                print(f"Could not parse start time: {start_str}")
                 return None
             
-            # Parse end time - try multiple formats
             end_time = None
             for fmt in ['%I:%M %p', '%I:%M%p', '%H:%M', '%I:%M']:
                 try:
@@ -1001,13 +963,16 @@ def show_courses(state: State) -> Page:
                     continue
             
             if end_time is None:
+                print(f"Could not parse end time: {end_str}")
                 return None
             
-            return (start_time.hour, start_time.minute, end_time.hour, end_time.minute)
-        except:
+            result = (start_time.hour, start_time.minute, end_time.hour, end_time.minute)
+            print(f"Parsed successfully: {result}")
+            return result
+        except Exception as e:
+            print(f"Error parsing time: {e}")
             return None
     
-    # Generate class events for calendar preview (full semester)
     preview_events = []
     if state.courses and state.semester_start:
         try:
@@ -1038,28 +1003,33 @@ def show_courses(state: State) -> Page:
                             "start": class_start.strftime('%Y-%m-%dT%H:%M:%S'),
                             "end": class_end.strftime('%Y-%m-%dT%H:%M:%S'),
                             "backgroundColor": "#e74c3c",
-                            "borderColor": "#c0392b"
+                            "borderColor": "#c0392b",
+                            "editable": False # Classes shouldn't be draggable
                         })
                     current_date += timedelta(days=1)
         except Exception as e:
             print(f"Error generating preview: {e}")
     
     events_json = json.dumps(preview_events)
-    
-    calendar_preview = f"""
-    <script>
-    document.addEventListener('DOMContentLoaded', function() {{
-        console.log('Initializing course preview calendar...');
-        var calendarEl = document.getElementById('preview-calendar');
-        if (!calendarEl) {{
-            console.error('Calendar element #preview-calendar not found!');
-            return;
-        }}
+
+    return Page(state, [
+        Header("Step 3: Add Clubs & Activities", 2),
+        LineBreak(),
+        "Add your extracurricular activities by dragging on the calendar or entering details below:",
+        LineBreak(),
+        LineBreak(),
         
-        var events = {events_json};
-        console.log('Loaded ' + events.length + ' course events for preview');
-        
-        try {{
+        f"""
+        <div style='background: #1a1a1a; padding: 20px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.4), 0 0 30px rgba(255,138,0,0.1); margin: 20px 0; border: 1px solid rgba(255,138,0,0.2);'>
+            <h3 style='color: #ff8a00; margin-top: 0;'>📅 Schedule Activities</h3>
+            <p style='color: #999;'>Click and drag on the calendar to add an activity, or use the form below.</p>
+            <div id='club-calendar' style='min-height: 600px;'></div>
+        </div>
+        <script>
+        document.addEventListener('DOMContentLoaded', function() {{
+            var calendarEl = document.getElementById('club-calendar');
+            var events = {events_json};
+            
             var calendar = new FullCalendar.Calendar(calendarEl, {{
                 initialView: 'timeGridWeek',
                 initialDate: '{state.semester_start}',
@@ -1072,64 +1042,58 @@ def show_courses(state: State) -> Page:
                 slotMaxTime: '23:00:00',
                 allDaySlot: false,
                 height: 'auto',
+                selectable: true,
+                selectMirror: true,
+                editable: true,
                 events: events,
+                select: function(arg) {{
+                    var title = prompt('Activity Name:');
+                    if (title) {{
+                        calendar.addEvent({{
+                            title: title,
+                            start: arg.start,
+                            end: arg.end,
+                            allDay: arg.allDay,
+                            backgroundColor: '#2ecc71',
+                            borderColor: '#27ae60'
+                        }});
+                        
+                        // Populate the form fields
+                        document.querySelector('input[name="club_name"]').value = title;
+                        
+                        // Format time string
+                        var start = arg.start;
+                        var end = arg.end;
+                        var timeStr = start.toLocaleTimeString([], {{hour: '2-digit', minute:'2-digit'}}) + ' - ' + end.toLocaleTimeString([], {{hour: '2-digit', minute:'2-digit'}});
+                        document.querySelector('input[name="club_time"]').value = timeStr;
+                        
+                        // Check the day checkbox
+                        var day = start.getDay(); // 0=Sun, 1=Mon, etc.
+                        var days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+                        var dayName = days[day];
+                        var checkbox = document.querySelector('input[value="' + dayName + '"]');
+                        if (checkbox) {{
+                            checkbox.checked = true;
+                            // Update visual style
+                            var tile = checkbox.parentElement.querySelector('.day-tile-club');
+                            if (tile) {{
+                                tile.classList.add('selected');
+                            }}
+                        }}
+                    }}
+                    calendar.unselect();
+                }},
                 eventClick: function(info) {{
-                    alert(info.event.title + '\\n' + 
-                          info.event.start.toLocaleString());
+                    if (confirm('Delete this activity?')) {{
+                        info.event.remove();
+                    }}
                 }}
             }});
             calendar.render();
-            console.log('Course preview calendar rendered successfully!');
-        }} catch(e) {{
-            console.error('Error rendering calendar:', e);
-        }}
-    }});
-    </script>
-    """ if state.courses else ""
-    
-    return Page(state, [
-        Div(
-            calendar_preview,
-            Header("Your Courses", 2),
-            LineBreak(),
-            f"Major: {state.major}",
-            LineBreak(),
-            f"Semester: {state.semester_start} to {state.semester_end}",
-            LineBreak(),
-            f"Total Courses: {len(state.courses)}",
-            LineBreak(),
-            LineBreak(),
-            
-            # Calendar Preview - Always show if courses exist
-            ("<div style='background: #1a1a1a; padding: 20px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.4), 0 0 30px rgba(255,138,0,0.1); margin: 20px 0; border: 1px solid rgba(255,138,0,0.2);'>" +
-             "<h3 style='color: #ff8a00; margin-top: 0;'>📅 Your Class Schedule</h3>" +
-             "<p style='color: #999;'>Showing your classes for the entire semester</p>" +
-             "<div id='preview-calendar' style='min-height: 500px;'></div>" +
-             "</div>") if state.courses else "<p style='color: #999;'>No courses added yet.</p>",
-            
-            LineBreak(),
-            Button("Add Another Course", "/manual_course_entry"),
-            " ",
-            Button("Next: Add Clubs/Activities", "/clubs_page") if state.courses else "",
-            LineBreak(),
-            LineBreak(),
-            Button("← Back", "/choose_course_input"),
-            classes="container"
-        )
-    ])
-
-@route
-def clubs_page(state: State) -> Page:
-    """Step 3: Add club activities"""
-    state.current_step = "clubs"
-    
-    club_list = [f"{c.name} - {c.day} at {c.time}" for c in state.clubs]
-    
-    return Page(state, [
-        Header("Step 3: Add Clubs & Activities", 2),
-        LineBreak(),
-        "Add your extracurricular activities:",
-        LineBreak(),
+        }});
+        </script>
+        """,
+        
         LineBreak(),
         "Activity Name:",
         LineBreak(),
@@ -1202,19 +1166,13 @@ def clubs_page(state: State) -> Page:
         TextBox("club_time"),
         LineBreak(),
         LineBreak(),
-        Button("Add Activity", "/add_club"),
+        Button("Add Activity", add_club),
         LineBreak(),
         LineBreak(),
-        HorizontalRule(),
-        LineBreak(),
-        Header("Your Activities:", 3),
-        BulletedList(club_list) if club_list else "No activities added yet.",
+        Button("Generate Schedule", loading_page),
         LineBreak(),
         LineBreak(),
-        Button("Generate Study Schedule", "/generate_schedule") if state.courses else "<em>Please add courses first</em>",
-        LineBreak(),
-        LineBreak(),
-        Button("← Back to Courses", "/show_courses")
+        Button("← Back to Courses", show_courses)
     ])
 
 @route
@@ -1223,7 +1181,6 @@ def add_club(state: State, club_name: str, club_time: str,
              club_day_thursday: str = "", club_day_friday: str = "", club_day_saturday: str = "", 
              club_day_sunday: str = "") -> Page:
     """Add a club activity"""
-    # Combine selected days into a string
     days_list = []
     if club_day_monday: days_list.append("Monday")
     if club_day_tuesday: days_list.append("Tuesday")
@@ -1561,382 +1518,10 @@ def loading_page(state: State) -> Page:
     ])
 
 @route
-def generate_schedule(state: State, club_name: str = "", club_time: str = "",
-                     club_day_monday: str = "", club_day_tuesday: str = "", club_day_wednesday: str = "",
-                     club_day_thursday: str = "", club_day_friday: str = "", club_day_saturday: str = "", 
-                     club_day_sunday: str = "") -> Page:
-    """Show loading page and generate schedule"""
-    # Ignore the club parameters - they're just from the form
-    
-    print(f"\n🎯 GENERATE_SCHEDULE called with {len(state.courses)} courses")
-    for i, course in enumerate(state.courses[:3]):
-        print(f"  Course {i+1}: {course.name} - {course.days} at {course.time}")
-    if len(state.courses) > 3:
-        print(f"  ... and {len(state.courses) - 3} more")
-    
-    # Prepare course and club information
-    course_info = "\n".join([
-        f"- {c.name} ({c.credits} credits, {c.days} at {c.time})"
-        for c in state.courses
-    ])
-    
-    club_info = "\n".join([
-        f"- {c.name} on {c.day} at {c.time}"
-        for c in state.clubs
-    ]) if state.clubs else "No clubs/activities"
-    
-    # Start with loading page
-    loading_html = """
-        <div class="loading-overlay" id="loadingOverlay">
-            <div class="loading-container">
-                <div class="loading-icon">
-                    <div class="calendar-animation">
-                        <div class="calendar-page">
-                            <div class="calendar-header"></div>
-                            <div class="calendar-grid">
-                                <div class="calendar-cell"></div>
-                                <div class="calendar-cell"></div>
-                                <div class="calendar-cell"></div>
-                                <div class="calendar-cell"></div>
-                                <div class="calendar-cell active"></div>
-                                <div class="calendar-cell"></div>
-                            </div>
-                        </div>
-                        <div class="sparkles">
-                            <div class="sparkle"></div>
-                            <div class="sparkle"></div>
-                            <div class="sparkle"></div>
-                        </div>
-                    </div>
-                </div>
-                <h2 class="loading-title">Creating Your Perfect Study Schedule ✨</h2>
-                <div class="loading-steps">
-                    <div class="step step-1">
-                        <div class="step-icon">📚</div>
-                        <div class="step-text">Analyzing your courses</div>
-                    </div>
-                    <div class="step step-2">
-                        <div class="step-icon">🎯</div>
-                        <div class="step-text">Optimizing study times</div>
-                    </div>
-                    <div class="step step-3">
-                        <div class="step-icon">💡</div>
-                        <div class="step-text">Generating personalized tips</div>
-                    </div>
-                    <div class="step step-4">
-                        <div class="step-icon">📅</div>
-                        <div class="step-text">Building your calendar</div>
-                    </div>
-                </div>
-                <div class="spinner-container">
-                    <div class="spinner"></div>
-                </div>
-                <p class="loading-subtext" id="progressText">Preparing your schedule...</p>
-            </div>
-        </div>
-        
-        <iframe id="generationFrame" style="display: none;"></iframe>
-        """
-    
-    # Add the same styles from loading_page
-    loading_styles = """
-        <style>
-            .loading-overlay {
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100vw;
-                height: 100vh;
-                background: linear-gradient(135deg, #0d0d0d 0%, #1a1a1a 50%, #0d0d0d 100%);
-                background-image: 
-                    radial-gradient(ellipse at 30% 30%, rgba(255, 138, 0, 0.2) 0%, transparent 50%),
-                    radial-gradient(ellipse at 70% 70%, rgba(255, 179, 71, 0.15) 0%, transparent 50%);
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                z-index: 9999;
-                animation: fadeIn 0.5s ease;
-            }
-            
-            .loading-container {
-                text-align: center;
-                padding: 40px;
-                max-width: 600px;
-            }
-            
-            .calendar-animation {
-                position: relative;
-                width: 120px;
-                height: 120px;
-                margin: 0 auto 30px;
-                animation: float 3s ease-in-out infinite;
-            }
-            
-            .calendar-page {
-                width: 100px;
-                height: 100px;
-                background: #1a1a1a;
-                border-radius: 12px;
-                box-shadow: 0 10px 40px rgba(0,0,0,0.5), 0 0 40px rgba(255,138,0,0.2);
-                padding: 10px;
-                animation: pulse 2s ease-in-out infinite;
-                border: 1px solid rgba(255,138,0,0.3);
-            }
-            
-            .calendar-header {
-                width: 100%;
-                height: 20px;
-                background: linear-gradient(135deg, #ff8a00 0%, #ff6b00 100%);
-                border-radius: 6px 6px 0 0;
-                margin-bottom: 8px;
-            }
-            
-            .calendar-grid {
-                display: grid;
-                grid-template-columns: repeat(3, 1fr);
-                gap: 6px;
-            }
-            
-            .calendar-cell {
-                width: 20px;
-                height: 20px;
-                background: #2a2a2a;
-                border-radius: 4px;
-                animation: cellPulse 1.5s ease-in-out infinite;
-            }
-            
-            .calendar-cell.active {
-                background: linear-gradient(135deg, #ff8a00 0%, #ff6b00 100%);
-                animation: cellGlow 1.5s ease-in-out infinite;
-            }
-            
-            .sparkles {
-                position: absolute;
-                top: 0;
-                left: 0;
-                width: 100%;
-                height: 100%;
-            }
-            
-            .sparkle {
-                position: absolute;
-                width: 8px;
-                height: 8px;
-                background: #ff8a00;
-                border-radius: 50%;
-                animation: sparkle 2s ease-in-out infinite;
-                box-shadow: 0 0 10px rgba(255,138,0,0.5);
-            }
-            
-            .sparkle:nth-child(1) {
-                top: 10%;
-                left: 20%;
-                animation-delay: 0s;
-            }
-            
-            .sparkle:nth-child(2) {
-                top: 70%;
-                right: 20%;
-                animation-delay: 0.7s;
-            }
-            
-            .sparkle:nth-child(3) {
-                bottom: 20%;
-                left: 10%;
-                animation-delay: 1.4s;
-            }
-            
-            .loading-title {
-                color: white;
-                font-size: 28px;
-                margin: 20px 0;
-                animation: slideUp 0.6s ease;
-            }
-            
-            .loading-steps {
-                margin: 30px 0;
-                animation: slideUp 0.8s ease;
-            }
-            
-            .step {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                gap: 15px;
-                padding: 15px;
-                margin: 10px auto;
-                max-width: 400px;
-                background: rgba(255,255,255,0.1);
-                border-radius: 12px;
-                color: white;
-                opacity: 0.5;
-                transition: all 0.3s ease;
-            }
-            
-            .step-icon {
-                font-size: 24px;
-                animation: bounce 2s ease-in-out infinite;
-            }
-            
-            .step-text {
-                font-size: 16px;
-                font-weight: 500;
-            }
-            
-            .step.active {
-                opacity: 1;
-                background: rgba(255,255,255,0.2);
-                transform: scale(1.05);
-            }
-            
-            .step-1 { animation: stepActivate 8s ease-in-out infinite; animation-delay: 0s; }
-            .step-2 { animation: stepActivate 8s ease-in-out infinite; animation-delay: 2s; }
-            .step-3 { animation: stepActivate 8s ease-in-out infinite; animation-delay: 4s; }
-            .step-4 { animation: stepActivate 8s ease-in-out infinite; animation-delay: 6s; }
-            
-            .spinner-container {
-                margin: 40px 0 30px;
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                animation: slideUp 1s ease;
-            }
-            
-            .spinner {
-                width: 60px;
-                height: 60px;
-                border: 5px solid rgba(255,255,255,0.2);
-                border-top-color: white;
-                border-radius: 50%;
-                animation: spin 1s linear infinite;
-            }
-            
-            .loading-subtext {
-                color: rgba(255,255,255,0.8);
-                font-size: 14px;
-                animation: slideUp 1.2s ease;
-            }
-            
-            @keyframes spin {
-                to { transform: rotate(360deg); }
-            }
-            
-            @keyframes fadeIn {
-                from { opacity: 0; }
-                to { opacity: 1; }
-            }
-            
-            @keyframes float {
-                0%, 100% { transform: translateY(0px); }
-                50% { transform: translateY(-20px); }
-            }
-            
-            @keyframes pulse {
-                0%, 100% { transform: scale(1); }
-                50% { transform: scale(1.05); }
-            }
-            
-            @keyframes cellPulse {
-                0%, 100% { opacity: 0.3; }
-                50% { opacity: 1; }
-            }
-            
-            @keyframes cellGlow {
-                0%, 100% { 
-                    box-shadow: 0 0 5px rgba(102,126,234,0.5);
-                    transform: scale(1);
-                }
-                50% { 
-                    box-shadow: 0 0 20px rgba(102,126,234,1);
-                    transform: scale(1.1);
-                }
-            }
-            
-            @keyframes sparkle {
-                0%, 100% { 
-                    opacity: 0;
-                    transform: scale(0);
-                }
-                50% { 
-                    opacity: 1;
-                    transform: scale(1);
-                }
-            }
-            
-            @keyframes slideUp {
-                from {
-                    opacity: 0;
-                    transform: translateY(20px);
-                }
-                to {
-                    opacity: 1;
-                    transform: translateY(0);
-                }
-            }
-            
-            @keyframes bounce {
-                0%, 100% { transform: translateY(0); }
-                50% { transform: translateY(-5px); }
-            }
-            
-            @keyframes stepActivate {
-                0%, 100% { 
-                    opacity: 0.5;
-                    background: rgba(255,255,255,0.1);
-                    transform: scale(1);
-                }
-                12.5%, 25% { 
-                    opacity: 1;
-                    background: rgba(255,255,255,0.2);
-                    transform: scale(1.05);
-                }
-            }
-        </style>
-        
-        <script>
-            var progressText = document.getElementById('progressText');
-            var generationComplete = false;
-            
-            // Update status text periodically
-            var statusMessages = [
-                'Analyzing your courses...',
-                'Optimizing study times...',
-                'Generating personalized tips...',
-                'Building your calendar...'
-            ];
-            var messageIndex = 0;
-            
-            function updateStatus() {
-                if (!generationComplete) {
-                    progressText.textContent = statusMessages[messageIndex];
-                    messageIndex = (messageIndex + 1) % statusMessages.length;
-                    setTimeout(updateStatus, 5000);
-                }
-            }
-            
-            // Start status updates
-            updateStatus();
-            
-            // Load the actual generation in an iframe
-            var iframe = document.getElementById('generationFrame');
-            iframe.onload = function() {
-                // Generation complete - redirect immediately to results
-                generationComplete = true;
-                progressText.textContent = 'Complete! Loading results...';
-                window.location.href = '/show_results';
-            };
-            iframe.src = '/generate_schedule_actual';
-        </script>
-    """
-    
-    return Page(state, [loading_html, loading_styles])
-
-@route  
 def generate_schedule_actual(state: State) -> Page:
     """Actually generate the schedule with Gemini (called by iframe)"""
     state.current_step = "generate"
     
-    # Prepare course and club information
     course_info = "\n".join([
         f"- {c.name} ({c.credits} credits, {c.days} at {c.time})"
         for c in state.courses
@@ -1953,12 +1538,10 @@ def generate_schedule_actual(state: State) -> Page:
         'Th': 'Thursday', 'F': 'Friday', 'Sa': 'Saturday', 'Su': 'Sunday'
     }
     
-    # Create a more detailed blocked times structure
     blocked_times = []
     blocked_by_day = {'Monday': [], 'Tuesday': [], 'Wednesday': [], 'Thursday': [], 'Friday': [], 'Saturday': [], 'Sunday': []}
     
     for course in state.courses:
-        # Parse days from course
         days_str = course.days
         i = 0
         course_days = []
@@ -1984,7 +1567,6 @@ def generate_schedule_actual(state: State) -> Page:
     
     blocked_times_str = "\n".join(blocked_times) if blocked_times else "  None"
     
-    # Create a summary by day
     day_summary = []
     for day in ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']:
         if blocked_by_day[day]:
@@ -2012,11 +1594,6 @@ STUDENT'S CLUB ACTIVITIES (NEVER OVERLAP WITH THESE):
 {blocked_times_str}
   ❌ EVERY DAY: 11:00 PM to 6:00 AM (sleep time)
 
-DAILY SCHEDULE (WHEN STUDENT IS BUSY):
-{day_summary_str}
-
-═══════════════════════════════════════════════════════════════════════════════
-✅ SAFE TIME WINDOWS FOR STUDY SESSIONS:
 ═══════════════════════════════════════════════════════════════════════════════
 - Early Morning: 6:00 AM - 8:00 AM (before classes start)
 - Between Classes: ONLY if there is 1+ HOUR GAP and study session ENDS 10 min before next class
@@ -2044,7 +1621,6 @@ EXAMPLES OF VALID SESSIONS:
 - Evening study at 7:00 PM - 9:00 PM is almost always VALID
 
 ═══════════════════════════════════════════════════════════════════════════════
-
 STUDY SESSION RULES:
 1. Sessions: 1-2 hours (shorter between classes if needed)
 2. Per course: 2-3 study sessions per week
@@ -2052,7 +1628,7 @@ STUDY SESSION RULES:
 4. Distribute evenly across the week
 5. PREFER EVENING (6-10 PM) AND WEEKEND SESSIONS
 
-OUTPUT FORMAT (one session per line):
+OUTPUT FORMAT (one session per line, no other text):
 DATE|START_TIME|END_TIME|COURSE_CODE|DESCRIPTION
 
 Example:
@@ -2071,7 +1647,6 @@ DOUBLE-CHECK: Before outputting each line, verify the time slot is FREE on that 
 START OUTPUT (only pipe-delimited lines, no other text):"""
 
     try:
-        # Call Gemini for schedule
         print("=" * 80)
         print("Calling Gemini for schedule generation...")
         print("Blocked times:", blocked_times_str)
@@ -2086,7 +1661,7 @@ START OUTPUT (only pipe-delimited lines, no other text):"""
         else:
             response_text = schedule_response.content.strip()
             print(f"Gemini response ({len(response_text)} chars):")
-            print(response_text[:500])
+            print(response_text)
             print("=" * 80)
             
             # Parse the pipe-delimited format
@@ -2098,37 +1673,30 @@ START OUTPUT (only pipe-delimited lines, no other text):"""
                 if not line or '|' not in line:
                     continue
                 
-                # Split by pipe character
                 parts = [p.strip() for p in line.split('|')]
                 
-                # Must have exactly 5 parts
                 if len(parts) != 5:
                     print(f"Skipping invalid line (expected 5 parts, got {len(parts)}): {line}")
                     continue
                 
                 date_str, start_time, end_time, course_code, description = parts
                 
-                # Validate date format (YYYY-MM-DD)
                 if len(date_str) != 10 or date_str.count('-') != 2:
                     print(f"Skipping invalid date: {date_str}")
                     continue
                 
-                # Validate time format (HH:MM)
                 if len(start_time) < 4 or len(end_time) < 4 or ':' not in start_time or ':' not in end_time:
                     print(f"Skipping invalid time: {start_time} - {end_time}")
                     continue
                 
-                # Ensure HH:MM format (pad if needed)
                 if len(start_time) == 4:  # H:MM format
                     start_time = '0' + start_time
                 if len(end_time) == 4:  # H:MM format
                     end_time = '0' + end_time
                 
-                # Construct ISO datetime strings
                 start_datetime = f"{date_str}T{start_time}:00"
                 end_datetime = f"{date_str}T{end_time}:00"
                 
-                # Create event
                 event = StudyEvent(
                     title=f"Study {course_code}",
                     start_datetime=start_datetime,
@@ -2177,7 +1745,7 @@ Focus on:
         import traceback
         traceback.print_exc()
     
-    # Return a page that redirects to show_results (with updated state containing study events)
+    # State now holds the generated events; render them on the results page.
     return show_results(state)
 
 @route
@@ -2187,7 +1755,6 @@ def show_results(state: State) -> Page:
     import json
     from datetime import datetime, timedelta
     
-    # Helper function to convert day abbreviations to weekday numbers
     def parse_days(days_str):
         """Convert 'MW', 'TuTh', etc. to list of weekday numbers (0=Monday, 6=Sunday)"""
         day_map = {
@@ -2206,31 +1773,23 @@ def show_results(state: State) -> Page:
                 i += 1
         return days
     
-    # Helper function to parse time strings like "9:00 AM - 10:00 AM"
+    # Parse a time string like "9:00 AM - 10:00 AM" into (start_hour, start_min, end_hour, end_min)
     def parse_time_range(time_str):
-        """Parse time string and return (start_hour, start_min, end_hour, end_min)"""
         try:
-            print(f"  Parsing time: '{time_str}'")
-            
-            # Split by ' - ' first (with spaces), then try just '-'
             if ' - ' in time_str:
                 parts = time_str.split(' - ')
             elif '-' in time_str:
                 parts = time_str.split('-')
             else:
-                print(f"  No dash found in time string")
                 return None
-            
+
             if len(parts) != 2:
-                print(f"  Expected 2 parts, got {len(parts)}")
                 return None
-            
+
             start_str = parts[0].strip()
             end_str = parts[1].strip()
-            
-            print(f"  Start: '{start_str}', End: '{end_str}'")
-            
-            # Parse start time - try multiple formats
+
+            # Accept both 12-hour ("9:00 AM") and 24-hour ("09:00") clock formats
             start_time = None
             for fmt in ['%I:%M %p', '%I:%M%p', '%H:%M', '%I:%M']:
                 try:
@@ -2238,12 +1797,10 @@ def show_results(state: State) -> Page:
                     break
                 except ValueError:
                     continue
-            
+
             if start_time is None:
-                print(f"  Could not parse start time: '{start_str}'")
                 return None
-            
-            # Parse end time - try multiple formats
+
             end_time = None
             for fmt in ['%I:%M %p', '%I:%M%p', '%H:%M', '%I:%M']:
                 try:
@@ -2251,16 +1808,13 @@ def show_results(state: State) -> Page:
                     break
                 except ValueError:
                     continue
-            
+
             if end_time is None:
-                print(f"  Could not parse end time: '{end_str}'")
                 return None
-            
-            result = (start_time.hour, start_time.minute, end_time.hour, end_time.minute)
-            print(f"  Parsed successfully: {result}")
-            return result
+
+            return (start_time.hour, start_time.minute, end_time.hour, end_time.minute)
         except Exception as e:
-            print(f"  Error parsing time: {e}")
+            print(f"Error parsing time: {e}")
             return None
     
     # Generate recurring class events for entire semester
@@ -2276,15 +1830,14 @@ def show_results(state: State) -> Page:
                 weekdays = parse_days(course.days)
                 time_parts = parse_time_range(course.time)
                 
-                print(f"  Parsed weekdays: {weekdays}, time_parts: {time_parts}")
+                print(f"Parsed weekdays: {weekdays}, time_parts: {time_parts}")
                 
                 if not weekdays or not time_parts:
-                    print(f"  Skipping course {course.name} - invalid days or time")
+                    print(f"Skipping course {course.name} - invalid days or time")
                     continue
                 
                 start_hour, start_min, end_hour, end_min = time_parts
                 
-                # Generate events for each occurrence of the class
                 current_date = semester_start
                 event_count = 0
                 while current_date <= semester_end:
@@ -2308,7 +1861,7 @@ def show_results(state: State) -> Page:
                         event_count += 1
                     
                     current_date += timedelta(days=1)
-                print(f"  Generated {event_count} class meetings for {course.name}")
+                print(f"Generated {event_count} class meetings for {course.name}")
         except Exception as e:
             print(f"Error generating class events: {e}")
             import traceback
@@ -2342,7 +1895,6 @@ def show_results(state: State) -> Page:
             semester_start = datetime.strptime(state.semester_start, '%Y-%m-%d')
             semester_end = datetime.strptime(state.semester_end, '%Y-%m-%d')
             
-            # Day name to weekday number mapping
             day_name_map = {
                 'Monday': 0, 'Tuesday': 1, 'Wednesday': 2, 'Thursday': 3,
                 'Friday': 4, 'Saturday': 5, 'Sunday': 6
@@ -2351,25 +1903,28 @@ def show_results(state: State) -> Page:
             for club in state.clubs:
                 print(f"Processing club: {club.name}, Day: {club.day}, Time: {club.time}")
                 
-                # Get weekday number from day name
-                weekday = day_name_map.get(club.day)
-                if weekday is None:
-                    print(f"  Skipping club {club.name} - invalid day: {club.day}")
+                # Handle cases where day might be "Monday, Wednesday" etc.
+                club_days = [d.strip() for d in club.day.split(',')]
+                weekdays = []
+                for d in club_days:
+                    if d in day_name_map:
+                        weekdays.append(day_name_map[d])
+                
+                if not weekdays:
+                    print(f"Skipping club {club.name} - invalid day: {club.day}")
                     continue
                 
-                # Parse the time
                 time_parts = parse_time_range(club.time)
                 if not time_parts:
-                    print(f"  Skipping club {club.name} - invalid time: {club.time}")
+                    print(f"Skipping club {club.name} - invalid time: {club.time}")
                     continue
                 
                 start_hour, start_min, end_hour, end_min = time_parts
                 
-                # Generate events for each occurrence
                 current_date = semester_start
                 event_count = 0
                 while current_date <= semester_end:
-                    if current_date.weekday() == weekday:
+                    if current_date.weekday() in weekdays:
                         club_start = current_date.replace(hour=start_hour, minute=start_min, second=0)
                         club_end = current_date.replace(hour=end_hour, minute=end_min, second=0)
                         
@@ -2383,24 +1938,24 @@ def show_results(state: State) -> Page:
                             "extendedProps": {
                                 "type": "club",
                                 "name": club.name,
-                                "description": f"Activity: {club.name}"
+                                "description": f"Club: {club.name}"
                             }
                         })
                         event_count += 1
                     
                     current_date += timedelta(days=1)
-                print(f"  Generated {event_count} club meetings for {club.name}")
+                print(f"Generated {event_count} club events for {club.name}")
         except Exception as e:
             print(f"Error generating club events: {e}")
             import traceback
             traceback.print_exc()
-    
+
     print(f"Total club events generated: {len(club_events)}")
-    
-    # Combine all events
+
+    # Combine every event type into one JSON payload for the calendar
     all_events_json = json.dumps(study_events + class_events + club_events)
-    
-    # JavaScript for FullCalendar with filters
+
+    # FullCalendar setup plus the show/hide filters for each event type
     calendar_js = f"""
     <script>
     document.addEventListener('DOMContentLoaded', function() {{
@@ -2457,7 +2012,7 @@ def show_results(state: State) -> Page:
                     info.event.end.toLocaleTimeString();
             }}
         }});
-        
+
         calendar.render();
         console.log('Calendar rendered successfully!');
         
@@ -2523,11 +2078,9 @@ def show_results(state: State) -> Page:
             HorizontalRule(),
             LineBreak(),
             
-            # Calendar View
             change_color(Header("📅 Your Complete Schedule", 2), "#ff8a00"),
             "<p id='event-count' style='color: #999; font-size: 14px;'>Showing " + str(len(state.study_events) + len(class_events) + len(club_events)) + " events (" + str(len(state.study_events)) + " study sessions, " + str(len(class_events)) + " classes, " + str(len(club_events)) + " activities)</p>",
             
-            # Filters
             """<div style='display: flex; gap: 20px; margin-bottom: 20px; padding: 15px; background: #1f1f1f; border-radius: 10px; border: 1px solid #333; flex-wrap: wrap;'>
                 <label style='display: flex; align-items: center; cursor: pointer; color: #e5e5e5;'>
                     <input type='checkbox' id='filter-study' checked style='margin-right: 10px; width: 18px; height: 18px; cursor: pointer; accent-color: #ff8a00;'>
@@ -2543,7 +2096,6 @@ def show_results(state: State) -> Page:
                 </label>
             </div>""",
             
-            # Calendar Container
             "<div id='results-calendar' style='background: #1a1a1a; padding: 20px; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.4), 0 0 30px rgba(255,138,0,0.1); min-height: 600px; border: 1px solid rgba(255,138,0,0.2);'></div>",
             
             LineBreak(),
@@ -2551,7 +2103,6 @@ def show_results(state: State) -> Page:
             HorizontalRule(),
             LineBreak(),
             
-            # Tips Section
             change_color(Header("💡 Study Tips & Recommendations", 2), "#ff8a00"),
             change_background_color(
                 change_padding(PreformattedText(state.tips), "20px"),
@@ -2563,7 +2114,6 @@ def show_results(state: State) -> Page:
             HorizontalRule(),
             LineBreak(),
             
-            # Button to go back
             Button("🔄 Start Over", "/"),
             
             classes="container"
@@ -2594,21 +2144,20 @@ def export_csv(state: State) -> Page:
     
     def parse_time_range(time_str):
         try:
-            # Split by ' - ' first (with spaces), then try just '-'
             if ' - ' in time_str:
                 parts = time_str.split(' - ')
             elif '-' in time_str:
                 parts = time_str.split('-')
             else:
                 return None
-            
+
             if len(parts) != 2:
                 return None
-            
+
             start_str = parts[0].strip()
             end_str = parts[1].strip()
-            
-            # Parse start time - try multiple formats
+
+            # Accept both 12-hour ("9:00 AM") and 24-hour ("09:00") clock formats
             start_time = None
             for fmt in ['%I:%M %p', '%I:%M%p', '%H:%M', '%I:%M']:
                 try:
@@ -2616,11 +2165,10 @@ def export_csv(state: State) -> Page:
                     break
                 except ValueError:
                     continue
-            
+
             if start_time is None:
                 return None
-            
-            # Parse end time - try multiple formats
+
             end_time = None
             for fmt in ['%I:%M %p', '%I:%M%p', '%H:%M', '%I:%M']:
                 try:
@@ -2628,19 +2176,18 @@ def export_csv(state: State) -> Page:
                     break
                 except ValueError:
                     continue
-            
+
             if end_time is None:
                 return None
-            
+
             return (start_time.hour, start_time.minute, end_time.hour, end_time.minute)
-        except:
+        except Exception as e:
+            print(f"Error parsing time: {e}")
             return None
     
-    # Build CSV content
     csv_lines = []
     csv_lines.append("Subject,Start Date,Start Time,End Date,End Time,All Day Event,Description,Location")
     
-    # Add study sessions
     for event in state.study_events:
         try:
             start_dt = datetime.fromisoformat(event.start_datetime)
@@ -2659,7 +2206,6 @@ def export_csv(state: State) -> Page:
         except Exception as e:
             print(f"Error exporting study event: {e}")
     
-    # Add class meetings
     if state.courses and state.semester_start and state.semester_end:
         try:
             semester_start = datetime.strptime(state.semester_start, '%Y-%m-%d')
@@ -2697,7 +2243,6 @@ def export_csv(state: State) -> Page:
     
     csv_content = "\n".join(csv_lines)
     
-    # Return as downloadable file
     return Page(state, [
         f"""
         <script>
